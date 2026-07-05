@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Power Monitor | Intel RAPL</title>
+    <!-- Google Fonts: Outfit & Space Grotesk -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0b0c10;
+            --bg-gradient: linear-gradient(135deg, #0f1016 0%, #06070a 100%);
+            --card-bg: rgba(20, 22, 33, 0.6);
+            --card-border: rgba(255, 255, 255, 0.07);
+            --card-hover-border: rgba(0, 242, 254, 0.35);
+            --text-main: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --text-dim: #6b7280;
+            --primary: #00f2fe;
+            --primary-glow: rgba(0, 242, 254, 0.15);
+            --secondary: #7f53f9;
+            --secondary-glow: rgba(127, 83, 249, 0.15);
+            --success: #10b981;
+            --success-glow: rgba(16, 185, 129, 0.2);
+            --danger: #ef4444;
+            --danger-glow: rgba(239, 68, 68, 0.2);
+            --accent-green: #00ff87;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            background-image: var(--bg-gradient);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* Container Layout */
+        .container {
+            width: 100%;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 24px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        /* Header Styling */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .logo-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            color: #000;
+            font-family: 'Space Grotesk', sans-serif;
+            box-shadow: 0 0 15px var(--primary-glow);
+        }
+
+        .title-area h1 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            background: linear-gradient(90deg, #fff 0%, #c3dafe 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .title-area p {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        /* Badges */
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            border-radius: 9999px;
+            background: rgba(16, 185, 129, 0.08);
+            border: 1px solid rgba(16, 185, 129, 0.2);
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--success);
+            transition: all 0.3s ease;
+        }
+
+        .status-badge.offline {
+            background: rgba(239, 68, 68, 0.08);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            color: var(--danger);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--success);
+            box-shadow: 0 0 10px var(--success);
+            animation: pulse 1.8s infinite;
+        }
+
+        .status-badge.offline .status-dot {
+            background-color: var(--danger);
+            box-shadow: 0 0 10px var(--danger);
+        }
+
+        /* Main Grid */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 24px;
+            flex: 1;
+        }
+
+        /* Cards definition */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            padding: 24px;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .card:hover {
+            border-color: var(--card-hover-border);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+        }
+
+        /* Left Column Content */
+        .left-col {
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        /* Big Watt Display Card */
+        .power-summary-card {
+            background: radial-gradient(circle at top right, rgba(0, 242, 254, 0.05) 0%, rgba(127, 83, 249, 0.02) 60%), var(--card-bg);
+            text-align: center;
+            padding: 32px 24px;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .power-val-wrapper {
+            position: relative;
+            display: inline-block;
+            margin: 12px 0;
+        }
+
+        .power-val {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 72px;
+            font-weight: 700;
+            line-height: 1;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 4px 15px var(--primary-glow));
+        }
+
+        .power-unit {
+            font-size: 24px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-left: 4px;
+        }
+
+        .power-label {
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--text-secondary);
+        }
+
+        /* Mini Stats Grid */
+        .mini-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .mini-stat-item {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .mini-stat-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-dim);
+        }
+
+        .mini-stat-val {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+
+        /* Domain Breakdown Card */
+        .domains-card h3 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 18px;
+            font-weight: 600;
+            color: #fff;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 10px;
+        }
+
+        .domain-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .domain-row {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .domain-info {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+        }
+
+        .domain-name {
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .domain-value {
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 600;
+            color: var(--primary);
+        }
+
+        .progress-bar-container {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 3px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--secondary) 0%, var(--primary) 100%);
+            border-radius: 3px;
+            width: 0%;
+            transition: width 0.4s cubic-bezier(0.1, 0.8, 0.2, 1);
+        }
+
+        /* Right Column Content - Chart */
+        .right-col {
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .chart-card {
+            flex: 1;
+            min-height: 480px;
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .chart-title-group h3 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .chart-title-group p {
+            font-size: 12px;
+            color: var(--text-dim);
+        }
+
+        .chart-legend {
+            display: flex;
+            gap: 16px;
+            font-size: 12px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-secondary);
+        }
+
+        .legend-color {
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Error/Warning Banner */
+        .error-banner {
+            display: none;
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.25);
+            border-radius: 12px;
+            padding: 16px;
+            color: #ff8b8b;
+            font-size: 14px;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .error-banner svg {
+            flex-shrink: 0;
+            width: 20px;
+            height: 20px;
+            fill: currentColor;
+        }
+
+        .error-banner-content h4 {
+            font-weight: 600;
+            margin-bottom: 4px;
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        /* Footer/Metadata */
+        footer {
+            margin-top: auto;
+            padding: 24px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: var(--text-dim);
+            border-top: 1px solid var(--card-border);
+        }
+
+        .footer-link {
+            color: var(--text-secondary);
+            text-decoration: none;
+            transition: color 0.2s ease;
+        }
+
+        .footer-link:hover {
+            color: var(--primary);
+        }
+
+        /* Animations */
+        @keyframes pulse {
+            0% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+            }
+            70% {
+                transform: scale(1);
+                box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+            }
+            100% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+            }
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 1024px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+            .chart-card {
+                min-height: 380px;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .container {
+                padding: 16px;
+            }
+            header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 16px;
+            }
+            .status-badge {
+                align-self: flex-start;
+            }
+            .power-val {
+                font-size: 56px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Error Banner -->
+        <div id="errorBanner" class="error-banner">
+            <svg viewBox="0 0 20 20">
+                <path d="M10 18a8 8 0 100-16 8 8 0 000 16zM9 9a1 1 0 012 0v4a1 1 0 11-2 0V9zm1-3a1 1 0 100-2 1 1 0 000 2z"/>
+            </svg>
+            <div class="error-banner-content">
+                <h4 id="errorTitle">Błąd sensora</h4>
+                <p id="errorText">Nie można odczytać danych poboru mocy z Intel RAPL.</p>
+            </div>
+        </div>
+
+        <header>
+            <div class="logo-group">
+                <div class="logo-icon">⚡</div>
+                <div class="title-area">
+                    <h1>Power Monitor</h1>
+                    <p>Lokalny monitoring poboru energii w czasie rzeczywistym</p>
+                </div>
+            </div>
+            <div id="statusBadge" class="status-badge">
+                <div class="status-dot"></div>
+                <span id="statusText">RAPL ONLINE</span>
+            </div>
+        </header>
+
+        <div class="dashboard-grid">
+            <!-- Left Column: Metrics & Domains -->
+            <div class="left-col">
+                <!-- Power Summary -->
+                <div class="card power-summary-card">
+                    <span class="power-label">Pobór CPU</span>
+                    <div class="power-val-wrapper">
+                        <span id="currentPower" class="power-val">0.00</span>
+                        <span class="power-unit">W</span>
+                    </div>
+                    
+                    <div class="mini-stats">
+                        <div class="mini-stat-item">
+                            <span class="mini-stat-label">Średni pobór</span>
+                            <span id="avgPower" class="mini-stat-val">0.00 W</span>
+                        </div>
+                        <div class="mini-stat-item">
+                            <span class="mini-stat-label">Uptime</span>
+                            <span id="uptimeVal" class="mini-stat-val">0s</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Domains breakdown -->
+                <div class="card domains-card">
+                    <h3>Domeny RAPL</h3>
+                    <div id="domainList" class="domain-list">
+                        <!-- Dynamic items will go here -->
+                        <div class="domain-row">
+                            <span style="color: var(--text-dim); font-size: 13px;">Wyszukiwanie domen...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Chart -->
+            <div class="right-col">
+                <div class="card chart-card">
+                    <div class="chart-header">
+                        <div class="chart-title-group">
+                            <h3>Historia poboru mocy</h3>
+                            <p id="historyWindowText">Okno historyczne (ostatnie 60s)</p>
+                        </div>
+                        <div id="chartLegend" class="chart-legend">
+                            <!-- Dynamic legend item -->
+                        </div>
+                    </div>
+                    <div class="chart-wrapper">
+                        <canvas id="powerChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <div>Interwał próbkowania (delay): <span id="delayVal" style="color: var(--text-main); font-weight: 500;">-</span></div>
+            <div>Intel RAPL Power Monitor &copy; 2026 | <a href="/metrics.json" target="_blank" class="footer-link">Raw API (/metrics.json)</a></div>
+        </footer>
+    </div>
+
+    <script>
+        let chartInstance = null;
+        let domainMaxValues = {}; // Track maximum values seen per domain for progress bars
+        let knownDomainColors = {}; // Store custom colors for domain lines
+
+        // A curated premium palette for multiple domains
+        const palette = [
+            '#00f2fe', // Bright Cyan
+            '#7f53f9', // Purple
+            '#ff0844', // Magenta
+            '#ffb199', // Peach
+            '#00ff87', // Lime Green
+            '#fcd34d', // Yellow
+            '#3b82f6'  // Blue
+        ];
+
+        function getDomainColor(name, index) {
+            if (knownDomainColors[name]) return knownDomainColors[name];
+            
+            // Assign colors based on name heuristics, otherwise pick from palette
+            let color = palette[index % palette.length];
+            if (name.toLowerCase().includes('core')) {
+                color = '#7f53f9'; // Purple for cores
+            } else if (name.toLowerCase().includes('dram') || name.toLowerCase().includes('memory')) {
+                color = '#00ff87'; // Lime green for memory
+            } else if (name.toLowerCase().includes('package-0')) {
+                color = '#00f2fe'; // Cyan for package 0
+            } else if (name.toLowerCase().includes('uncore')) {
+                color = '#ffb199'; // Peach for uncore
+            }
+            
+            knownDomainColors[name] = color;
+            return color;
+        }
+
+        async function fetchMetrics() {
+            try {
+                const response = await fetch('/metrics.json');
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                updateDashboard(data);
+            } catch (error) {
+                console.error("Failed to fetch power metrics:", error);
+                showError("Błąd połączenia", "Nie można pobrać metryk z serwera. Sprawdź czy aplikacja działa.");
+            }
+        }
+
+        function showError(title, message) {
+            const banner = document.getElementById('errorBanner');
+            const titleEl = document.getElementById('errorTitle');
+            const textEl = document.getElementById('errorText');
+            
+            titleEl.textContent = title;
+            textEl.textContent = message;
+            banner.style.display = 'flex';
+            
+            const badge = document.getElementById('statusBadge');
+            badge.className = 'status-badge offline';
+            document.getElementById('statusText').textContent = 'OFFLINE';
+        }
+
+        function clearError() {
+            document.getElementById('errorBanner').style.display = 'none';
+        }
+
+        function formatUptime(seconds) {
+            if (seconds < 60) return `${Math.round(seconds)}s`;
+            const m = Math.floor(seconds / 60);
+            const s = Math.round(seconds % 60);
+            if (m < 60) return `${m}m ${s}s`;
+            const h = Math.floor(m / 60);
+            const rm = m % 60;
+            return `${h}h ${rm}m`;
+        }
+
+        function updateDashboard(data) {
+            // Check sensor availability
+            if (!data.sensor_status.available) {
+                showError("Błąd sensora Intel RAPL", data.sensor_status.error_message || "Brak dostępu do plików sysfs.");
+                return;
+            } else {
+                clearError();
+                const badge = document.getElementById('statusBadge');
+                badge.className = 'status-badge';
+                document.getElementById('statusText').textContent = 'RAPL ONLINE';
+            }
+
+            // Current power value
+            const currentW = data.current_power_w;
+            document.getElementById('currentPower').textContent = currentW.toFixed(2);
+
+            // Update Metadata
+            document.getElementById('uptimeVal').textContent = formatUptime(data.uptime_seconds);
+            document.getElementById('delayVal').textContent = `${data.config.update_interval_ms} ms`;
+            document.getElementById('historyWindowText').textContent = `Okno historyczne (ostatnie ${data.config.history_limit}s)`;
+
+            // Calculate history average
+            if (data.history && data.history.length > 0) {
+                const sum = data.history.reduce((acc, curr) => acc + (curr.total_package_w || 0), 0);
+                const avg = sum / data.history.length;
+                document.getElementById('avgPower').textContent = `${avg.toFixed(2)} W`;
+            } else {
+                document.getElementById('avgPower').textContent = `${currentW.toFixed(2)} W`;
+            }
+
+            // Update Domain Breakdown
+            const domainListContainer = document.getElementById('domainList');
+            domainListContainer.innerHTML = '';
+
+            const latestReadings = data.latest_readings || {};
+            const domainNames = Object.keys(latestReadings).sort();
+
+            if (domainNames.length === 0) {
+                domainListContainer.innerHTML = '<div class="domain-row"><span style="color: var(--text-dim); font-size: 13px;">Brak danych domen...</span></div>';
+            }
+
+            domainNames.forEach((name, idx) => {
+                const val = latestReadings[name];
+                
+                // Track max value dynamically to set progress bar length
+                if (!domainMaxValues[name] || val > domainMaxValues[name]) {
+                    domainMaxValues[name] = Math.max(val, 15.0); // Minimum scale of 15W for nice looking empty bars
+                }
+                
+                const percent = Math.min(100, (val / domainMaxValues[name]) * 100);
+                const color = getDomainColor(name, idx);
+
+                const row = document.createElement('div');
+                row.className = 'domain-row';
+                row.innerHTML = `
+                    <div class="domain-info">
+                        <span class="domain-name">${name}</span>
+                        <span class="domain-value" style="color: ${color}">${val.toFixed(2)} W</span>
+                    </div>
+                    <div class="progress-bar-container">
+                        <div class="progress-bar-fill" style="width: ${percent}%; background: linear-gradient(90deg, ${color}dd 0%, ${color} 100%)"></div>
+                    </div>
+                `;
+                domainListContainer.appendChild(row);
+            });
+
+            // Update Chart
+            updateChart(data.history, domainNames);
+        }
+
+        function updateChart(historyData, domainNames) {
+            if (!historyData || historyData.length === 0) return;
+
+            // Generate Labels (Timestamps formatted as HH:MM:SS)
+            const labels = historyData.map(h => {
+                const date = new Date(h.timestamp);
+                return date.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            });
+
+            // Build Datasets (one dataset line per domain)
+            const datasets = domainNames.map((name, idx) => {
+                const color = getDomainColor(name, idx);
+                return {
+                    label: name,
+                    data: historyData.map(h => h.domains[name] || 0.0),
+                    borderColor: color,
+                    backgroundColor: `${color}11`,
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    pointHoverBackgroundColor: color,
+                    pointHoverBorderColor: '#fff',
+                    pointHoverBorderWidth: 2,
+                    tension: 0.3,
+                    fill: false
+                };
+            });
+
+            // Check if chart exists
+            if (chartInstance) {
+                chartInstance.data.labels = labels;
+                chartInstance.data.datasets = datasets;
+                chartInstance.update('none'); // Update without full rebuild animation for performance
+            } else {
+                const ctx = document.getElementById('powerChart').getContext('2d');
+                chartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: datasets
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false // We use our own customized header legend
+                            },
+                            tooltip: {
+                                mode: 'index',
+                                intersect: false,
+                                backgroundColor: '#141621f0',
+                                titleFont: { family: 'Outfit', size: 13, weight: '600' },
+                                bodyFont: { family: 'Outfit', size: 12 },
+                                titleColor: '#fff',
+                                borderColor: 'rgba(255, 255, 255, 0.08)',
+                                borderWidth: 1,
+                                padding: 12,
+                                displayColors: true,
+                                callbacks: {
+                                    label: function(context) {
+                                        return ` ${context.dataset.label}: ${context.raw.toFixed(2)} W`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: {
+                                    color: 'rgba(255, 255, 255, 0.03)',
+                                    drawTicks: false
+                                },
+                                ticks: {
+                                    font: { family: 'Outfit', size: 10 },
+                                    color: '#6b7280',
+                                    maxTicksLimit: 8,
+                                    padding: 10
+                                }
+                            },
+                            y: {
+                                grid: {
+                                    color: 'rgba(255, 255, 255, 0.03)',
+                                    drawTicks: false
+                                },
+                                ticks: {
+                                    font: { family: 'Outfit', size: 10 },
+                                    color: '#6b7280',
+                                    padding: 10,
+                                    callback: function(value) {
+                                        return value + ' W';
+                                    }
+                                }
+                            }
+                        },
+                        interaction: {
+                            mode: 'index',
+                            intersect: false
+                        }
+                    }
+                });
+            }
+
+            // Update Dynamic Legend in the HTML
+            const legendContainer = document.getElementById('chartLegend');
+            legendContainer.innerHTML = '';
+            domainNames.forEach((name, idx) => {
+                const color = getDomainColor(name, idx);
+                const item = document.createElement('div');
+                item.className = 'legend-item';
+                item.innerHTML = `
+                    <div class="legend-color" style="background-color: ${color}"></div>
+                    <span>${name}</span>
+                `;
+                legendContainer.appendChild(item);
+            });
+        }
+
+        // Initialize and start polling
+        fetchMetrics();
+        // Set update frequency. We'll poll every 1s (1000ms) by default, or adjust based on data config.
+        setInterval(fetchMetrics, 1000);
+    </script>
+</body>
+</html>
