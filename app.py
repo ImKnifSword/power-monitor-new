@@ -11,9 +11,9 @@ from flask import Flask, jsonify, render_template
 # ---------------------------------------------------------------------------
 PM_HOST = os.environ.get("PM_HOST", "0.0.0.0")
 try:
-    PM_PORT = int(os.environ.get("PM_PORT", "5000"))
+    PM_PORT = int(os.environ.get("PM_PORT", "8080"))
 except ValueError:
-    PM_PORT = 5000
+    PM_PORT = 8080
 
 try:
     PM_UPDATE_MS = int(os.environ.get("PM_UPDATE_MS", "1000"))
